@@ -1,0 +1,128 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bookmark entity validation helper
+    function isValidBookmark(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.url is string &&
+             data.url.size() >= 4 &&
+             data.url.size() <= 500 &&
+             data.url.matches('^https?://.+') &&
+             data.category is string &&
+             data.category in ['Allgemein', 'Nachrichten', 'Wissen', 'Technik', 'Arbeit', 'Freizeit'] &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+             data.favorite is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // SavedLottoTicket entity validation helper
+    function isValidLottoTicket(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 80 &&
+             data.gameType is string &&
+             data.gameType in ['LOTTO_6AUS49', 'EUROJACKPOT'] &&
+             data.rows is list &&
+             data.rows.size() >= 1 &&
+             data.rows.size() <= 12 &&
+             data.rows[0] is map &&
+             data.losnummer is string &&
+             data.losnummer.size() <= 7 &&
+             (!('superzahl' in data) || (data.superzahl is int && data.superzahl >= 0 && data.superzahl <= 9)) &&
+             data.drawSchedule is string &&
+             data.drawSchedule in ['MI_ONLY', 'SA_ONLY', 'MI_SA', 'DI_ONLY', 'FR_ONLY', 'DI_FR'] &&
+             data.weekLabel is string &&
+             data.weekLabel.size() >= 1 &&
+             data.weekLabel.size() <= 60 &&
+             data.durationWeeks is int &&
+             data.durationWeeks >= 1 &&
+             data.durationWeeks <= 52 &&
+             data.lastDrawNumbers is list &&
+             data.lastDrawNumbers.size() <= 6 &&
+             (!('lastDrawSuperzahl' in data) || (data.lastDrawSuperzahl is int && data.lastDrawSuperzahl >= 0 && data.lastDrawSuperzahl <= 9)) &&
+             data.lastDrawEurozahlen is list &&
+             data.lastDrawEurozahlen.size() <= 2 &&
+             (!('lastBestKlasse' in data) || (data.lastBestKlasse is int && data.lastBestKlasse >= 1 && data.lastBestKlasse <= 12)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/bookmarks/{bookmarkId} {
+      allow get: if isOwner(userId) && isValidId(bookmarkId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(bookmarkId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'url', 'category', 'favorite', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'url', 'category', 'note', 'favorite', 'createdAt', 'updatedAt']) &&
+                       isValidBookmark(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(bookmarkId) &&
+                       isValidBookmark(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'category', 'note', 'favorite', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(bookmarkId);
+    }
+
+    match /users/{userId}/lottoTickets/{ticketId} {
+      allow get: if isOwner(userId) && isValidId(ticketId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(ticketId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'gameType', 'rows', 'losnummer', 'drawSchedule', 'weekLabel', 'durationWeeks', 'lastDrawNumbers', 'lastDrawEurozahlen', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'gameType', 'rows', 'losnummer', 'superzahl', 'drawSchedule', 'weekLabel', 'durationWeeks', 'lastDrawNumbers', 'lastDrawSuperzahl', 'lastDrawEurozahlen', 'lastBestKlasse', 'createdAt', 'updatedAt']) &&
+                       isValidLottoTicket(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(ticketId) &&
+                       isValidLottoTicket(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'gameType', 'rows', 'losnummer', 'superzahl', 'drawSchedule', 'weekLabel', 'durationWeeks', 'lastDrawNumbers', 'lastDrawSuperzahl', 'lastDrawEurozahlen', 'lastBestKlasse', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(ticketId);
+    }
+  }
+}

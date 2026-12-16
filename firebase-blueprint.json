@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "A user-saved website bookmark with category, optional note, and favorite status.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching the parent user document."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the saved website (1 to 120 characters)."
+        },
+        "url": {
+          "type": "string",
+          "description": "Normalized HTTP or HTTPS URL of the website (4 to 500 characters)."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Allgemein",
+            "Nachrichten",
+            "Wissen",
+            "Technik",
+            "Arbeit",
+            "Freizeit"
+          ],
+          "description": "Collection category for organizing saved websites."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional user note for the saved website (up to 300 characters)."
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Whether the website is starred as a favorite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "url",
+        "category",
+        "favorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedLottoTicket": {
+      "title": "SavedLottoTicket",
+      "description": "A persistent LOTTO 6aus49 or Eurojackpot ticket with rows, runtime schedule, and optional last draw evaluation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching the parent user document."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the saved lottery ticket (1 to 80 characters)."
+        },
+        "gameType": {
+          "type": "string",
+          "enum": [
+            "LOTTO_6AUS49",
+            "EUROJACKPOT"
+          ],
+          "description": "Lottery game type."
+        },
+        "rows": {
+          "type": "array",
+          "description": "1 to 12 ticket rows containing main numbers and optional eurozahlen."
+        },
+        "losnummer": {
+          "type": "string",
+          "description": "Optional 0 to 7 digit ticket serial number for 6aus49."
+        },
+        "superzahl": {
+          "type": "integer",
+          "description": "Optional Superzahl (0 to 9) for 6aus49."
+        },
+        "drawSchedule": {
+          "type": "string",
+          "enum": [
+            "MI_ONLY",
+            "SA_ONLY",
+            "MI_SA",
+            "DI_ONLY",
+            "FR_ONLY",
+            "DI_FR"
+          ],
+          "description": "Selected weekly draw days."
+        },
+        "weekLabel": {
+          "type": "string",
+          "description": "Target draw week or runtime note (1 to 60 characters)."
+        },
+        "durationWeeks": {
+          "type": "integer",
+          "description": "Runtime duration in weeks (1 to 52)."
+        },
+        "lastDrawNumbers": {
+          "type": "array",
+          "description": "Last evaluated official winning main numbers (0 to 6 items)."
+        },
+        "lastDrawSuperzahl": {
+          "type": "integer",
+          "description": "Optional last evaluated official Superzahl (0 to 9)."
+        },
+        "lastDrawEurozahlen": {
+          "type": "array",
+          "description": "Last evaluated official Eurozahlen (0 to 2 items)."
+        },
+        "lastBestKlasse": {
+          "type": "integer",
+          "description": "Optional best achieved prize tier (1 to 12) from last evaluation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "gameType",
+        "rows",
+        "losnummer",
+        "drawSchedule",
+        "weekLabel",
+        "durationWeeks",
+        "lastDrawNumbers",
+        "lastDrawEurozahlen",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": {
+        "$ref": "#/entities/Bookmark"
+      },
+      "description": "Per-user saved websites and bookmark collections isolated by userId."
+    },
+    "/users/{userId}/lottoTickets/{ticketId}": {
+      "schema": {
+        "$ref": "#/entities/SavedLottoTicket"
+      },
+      "description": "Per-user saved LOTTO 6aus49 and Eurojackpot tickets isolated by userId."
+    }
+  }
+}

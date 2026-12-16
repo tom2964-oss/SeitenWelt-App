@@ -1,0 +1,6 @@
+{
+  "name": "Thomas Ob.",
+  "description": "Schneller Browser und Webseiten-Manager zum Entdecken, Surfen und Speichern von Internetseiten.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
