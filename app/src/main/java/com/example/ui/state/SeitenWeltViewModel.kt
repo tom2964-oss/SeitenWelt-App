@@ -65,6 +65,7 @@ enum class AppDestination {
     CALENDAR,
     MAIL,
     LOTTO,
+    NOTEBOOK,
     SETTINGS
 }
 
