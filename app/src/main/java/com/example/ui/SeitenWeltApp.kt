@@ -1,5 +1,8 @@
 package com.example.ui
 
+import com.example.ui.screens.notebook.NotebookScreen
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.Edit
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -955,7 +958,8 @@ private fun SeitenWeltShell() {
                         )
                     }
 
-                    AppDestination.LOTTO -> {
+                        AppDestination.NOTEBOOK -> NotebookScreen() 
+                        AppDestination.LOTTO -> {
                         LottoScreen(
                             gameType = lottoGameType,
                             ticketRows = lottoTicketRows,
@@ -1593,7 +1597,14 @@ private enum class SeitenWeltNavItems(
         selectedIcon = Icons.Rounded.Mail,
         unselectedIcon = Icons.Outlined.Mail,
         testTag = "nav_mail"
-    )
+    ),
+    NOTEBOOK(
+    destination = AppDestination.NOTEBOOK,
+    labelRes = R.string.nav_notebook,
+    selectedIcon = Icons.Rounded.Edit,
+    unselectedIcon = Icons.Outlined.Edit,
+    testTag = "nav_notebook"
+)
 }
 
 @Composable
