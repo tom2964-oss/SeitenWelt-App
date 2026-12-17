@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -172,6 +173,7 @@ fun DiscoverScreen(
     onOpenCalendar: () -> Unit,
     onOpenMail: () -> Unit,
     onOpenLotto: () -> Unit,
+    onOpenNotizen: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenSafeFolder: () -> Unit,
     onOpenShoppenFolder: () -> Unit,
@@ -663,58 +665,100 @@ fun DiscoverScreen(
                     testTag = "discover_lotto_app_card",
                     onClick = onOpenLotto
                 )
-                val safeContainer = if (darkTheme) FolderSafeContainerDark else FolderSafeContainerLight
-                val safeIconTint = if (darkTheme) FolderSafeAccentDark else FolderSafeAccentLight
-                val safeBadgeText = if (darkTheme) FolderSafeAccentDark else FolderSafeBadgeTextLight
-                IntegratedAppCard(
-                    title = stringResource(R.string.safe_folder_name),
-                    subtitle = stringResource(R.string.safe_folder_subtitle),
-                    icon = Icons.Rounded.Lock,
-                    containerColor = safeContainer,
-                    iconTint = safeIconTint,
-                    badgeText = stringResource(R.string.discover_folder_apps_count, 2),
-                    badgeContainerColor = safeContainer,
-                    badgeContentColor = safeBadgeText,
-                    isFolder = true,
-                    testTag = "discover_safe_folder_card",
-                    onClick = onOpenSafeFolder
-                )
+                // 1. NEU: Notizen & Blog (Gelb / Amber mit Bleistift-Symbol)
+            val notesAccent = Color(0xFFFBBF24)
+            val notesBg = if (darkTheme) Color(0xFF2B2310) else Color(0xFFFEF3C7)
+            IntegratedAppCard(
+                title = "Notizen & Blog",
+                subtitle = "Eigene Texte & Gedanken schreiben und dauerhaft speichern",
+                icon = Icons.Rounded.Edit,
+                containerColor = notesAccent.copy(alpha = 0.22f),
+                iconTint = notesAccent,
+                cardContainerColor = notesBg,
+                cardBorder = BorderStroke(1.5.dp, notesAccent.copy(alpha = if (darkTheme) 0.55f else 0.45f)),
+                iconBoxBrush = Brush.linearGradient(
+                    listOf(notesAccent.copy(alpha = 0.35f), notesAccent.copy(alpha = 0.15f))
+                ),
+                iconBoxBorder = BorderStroke(1.dp, notesAccent.copy(alpha = 0.5f)),
+                badgeContainerColor = notesAccent.copy(alpha = 0.2f),
+                badgeContentColor = notesAccent,
+                testTag = "discover_notes_app_card",
+                onClick = onOpenNotizen
+            )
 
-                val shoppenContainer = if (darkTheme) FolderShoppenContainerDark else FolderShoppenContainerLight
-                val shoppenIconTint = if (darkTheme) FolderShoppenAccentDark else FolderShoppenAccentLight
-                val shoppenBadgeText = if (darkTheme) FolderShoppenAccentDark else FolderShoppenBadgeTextLight
-                IntegratedAppCard(
-                    title = stringResource(R.string.shoppen_folder_name),
-                    subtitle = stringResource(R.string.shoppen_folder_subtitle),
-                    icon = Icons.Rounded.ShoppingBag,
-                    containerColor = shoppenContainer,
-                    iconTint = shoppenIconTint,
-                    badgeText = stringResource(R.string.discover_folder_apps_count, 5),
-                    badgeContainerColor = shoppenContainer,
-                    badgeContentColor = shoppenBadgeText,
-                    isFolder = true,
-                    testTag = "discover_shoppen_folder_card",
-                    onClick = onOpenShoppenFolder
-                )
+            // 2. Safe (Gold / Gelb hervorgehoben)
+            val safeContainer = if (darkTheme) FolderSafeContainerDark else FolderSafeContainerLight
+            val safeIconTint = if (darkTheme) FolderSafeAccentDark else FolderSafeAccentLight
+            val safeBadgeText = if (darkTheme) FolderSafeAccentDark else FolderSafeBadgeTextLight
+            IntegratedAppCard(
+                title = stringResource(R.string.safe_folder_name),
+                subtitle = stringResource(R.string.safe_folder_subtitle),
+                icon = Icons.Rounded.Lock,
+                containerColor = safeContainer,
+                iconTint = safeIconTint,
+                cardContainerColor = safeContainer.copy(alpha = if (darkTheme) 0.55f else 0.85f),
+                cardBorder = BorderStroke(1.5.dp, safeIconTint.copy(alpha = if (darkTheme) 0.55f else 0.45f)),
+                iconBoxBrush = Brush.linearGradient(
+                    listOf(safeIconTint.copy(alpha = 0.30f), safeContainer)
+                ),
+                iconBoxBorder = BorderStroke(1.dp, safeIconTint.copy(alpha = 0.45f)),
+                badgeText = stringResource(R.string.discover_folder_apps_count, 2),
+                badgeContainerColor = safeContainer,
+                badgeContentColor = safeBadgeText,
+                isFolder = true,
+                testTag = "discover_safe_folder_card",
+                onClick = onOpenSafeFolder
+            )
 
-                val tvContainer = if (darkTheme) FolderTvContainerDark else FolderTvContainerLight
-                val tvIconTint = if (darkTheme) FolderTvAccentDark else FolderTvAccentLight
-                val tvBadgeText = if (darkTheme) FolderTvAccentDark else FolderTvBadgeTextLight
-                IntegratedAppCard(
-                    title = stringResource(R.string.tv_folder_name),
-                    subtitle = stringResource(R.string.tv_folder_subtitle),
-                    icon = Icons.Rounded.Tv,
-                    containerColor = tvContainer,
-                    iconTint = tvIconTint,
-                    badgeText = stringResource(R.string.discover_folder_apps_count, 4),
-                    badgeContainerColor = tvContainer,
-                    badgeContentColor = tvBadgeText,
-                    isFolder = true,
-                    testTag = "discover_tv_folder_card",
-                    onClick = onOpenTvFolder
-                )
-            }
-        }
+            // 3. Shoppen (Orange hervorgehoben)
+            val shoppenContainer = if (darkTheme) FolderShoppenContainerDark else FolderShoppenContainerLight
+            val shoppenIconTint = if (darkTheme) FolderShoppenAccentDark else FolderShoppenAccentLight
+            val shoppenBadgeText = if (darkTheme) FolderShoppenAccentDark else FolderShoppenBadgeTextLight
+            IntegratedAppCard(
+                title = stringResource(R.string.shoppen_folder_name),
+                subtitle = stringResource(R.string.shoppen_folder_subtitle),
+                icon = Icons.Rounded.ShoppingBag,
+                containerColor = shoppenContainer,
+                iconTint = shoppenIconTint,
+                cardContainerColor = shoppenContainer.copy(alpha = if (darkTheme) 0.55f else 0.85f),
+                cardBorder = BorderStroke(1.5.dp, shoppenIconTint.copy(alpha = if (darkTheme) 0.55f else 0.45f)),
+                iconBoxBrush = Brush.linearGradient(
+                    listOf(shoppenIconTint.copy(alpha = 0.30f), shoppenContainer)
+                ),
+                iconBoxBorder = BorderStroke(1.dp, shoppenIconTint.copy(alpha = 0.45f)),
+                badgeText = stringResource(R.string.discover_folder_apps_count, 5),
+                badgeContainerColor = shoppenContainer,
+                badgeContentColor = shoppenBadgeText,
+                isFolder = true,
+                testTag = "discover_shoppen_folder_card",
+                onClick = onOpenShoppenFolder
+            )
+
+            // 4. TV (Pink / Magenta hervorgehoben)
+            val tvContainer = if (darkTheme) FolderTvContainerDark else FolderTvContainerLight
+            val tvIconTint = if (darkTheme) FolderTvAccentDark else FolderTvAccentLight
+            val tvBadgeText = if (darkTheme) FolderTvAccentDark else FolderTvBadgeTextLight
+            IntegratedAppCard(
+                title = stringResource(R.string.tv_folder_name),
+                subtitle = stringResource(R.string.tv_folder_subtitle),
+                icon = Icons.Rounded.Tv,
+                containerColor = tvContainer,
+                iconTint = tvIconTint,
+                cardContainerColor = tvContainer.copy(alpha = if (darkTheme) 0.55f else 0.85f),
+                cardBorder = BorderStroke(1.5.dp, tvIconTint.copy(alpha = if (darkTheme) 0.55f else 0.45f)),
+                iconBoxBrush = Brush.linearGradient(
+                    listOf(tvIconTint.copy(alpha = 0.30f), tvContainer)
+                ),
+                iconBoxBorder = BorderStroke(1.dp, tvIconTint.copy(alpha = 0.45f)),
+                badgeText = stringResource(R.string.discover_folder_apps_count, 4),
+                badgeContainerColor = tvContainer,
+                badgeContentColor = tvBadgeText,
+                isFolder = true,
+                testTag = "discover_tv_folder_card",
+                onClick = onOpenTvFolder
+            )
+        )
+    }
 
         // Recent Session History Strip (only user's own visited pages)
         if (sessionHistory.isNotEmpty()) {
