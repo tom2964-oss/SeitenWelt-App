@@ -238,7 +238,8 @@ fun trySilentWorkspaceAuthorization(
 suspend fun clearGoogleCredentialState(context: Context) {
     try {
         val client = buildGoogleSignInClient(context)
-        suspendCancellableCoroutine { cont ->
+        suspendCancellableCoroutine<Unit> { cont ->
+
             client.signOut().addOnCompleteListener {
                 if (cont.isActive) cont.resume(Unit)
             }
