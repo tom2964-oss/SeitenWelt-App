@@ -136,12 +136,13 @@ import com.example.data.repository.LottoTicketRepository
 import com.example.data.repository.SafePinManager
 import com.example.data.repository.TodayDeviceEvent
 import com.example.ui.auth.clearGoogleCredentialState
+import com.example.ui.auth.createGoogleSignInIntent
 import com.example.ui.auth.handleCalendarAuthorizationResult
 import com.example.ui.auth.handleGmailAuthorizationResult
+import com.example.ui.auth.handleGoogleSignInIntentResult
 import com.example.ui.auth.handleGoogleWorkspaceAuthorizationResult
 import com.example.ui.auth.requestCalendarAuthorization
 import com.example.ui.auth.requestGmailAuthorization
-import com.example.ui.auth.signInWithGoogleAndAuthorizeWorkspace
 import com.example.ui.auth.trySilentWorkspaceAuthorization
 import com.example.ui.components.BookmarkEditorDialog
 import com.example.ui.components.CalendarEventEditorDialog
@@ -588,55 +589,59 @@ private fun SeitenWeltShell() {
         )
     }
 
-    val triggerGoogleSignIn: () -> Unit = {
-        if (!isGoogleAuthBusy) {
-            viewModel.setGoogleAuthBusy(true)
-            scope.launch {
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { activityResult ->
+        handleGoogleSignInIntentResult(
+            context = context,
+            resultCode = activityResult.resultCode,
+            data = activityResult.data,
+            onAccountSignedIn = { email, displayName ->
+                viewModel.onGoogleAccountSignedIn(email, displayName)
+            },
+            onWorkspaceTokenAcquired = { token ->
+                viewModel.setGoogleAuthBusy(false)
+                viewModel.onGoogleWorkspaceTokenAcquired(
+                    accessToken = token,
+                    successMessage = googleLoginSuccessFullMsg
+                )
+            },
+            onWorkspaceResolutionRequired = { pendingIntent ->
                 try {
-                    signInWithGoogleAndAuthorizeWorkspace(
-                        context = context,
-                        onAccountSignedIn = { email, displayName ->
-                            viewModel.onGoogleAccountSignedIn(email, displayName)
-                        },
-                        onWorkspaceTokenAcquired = { token ->
-                            viewModel.onGoogleWorkspaceTokenAcquired(
-                                accessToken = token,
-                                successMessage = googleLoginSuccessFullMsg
-                            )
-                        },
-                        onWorkspaceResolutionRequired = { pendingIntent ->
-                            try {
-                                googleWorkspaceAuthLauncher.launch(
-                                    IntentSenderRequest.Builder(pendingIntent.intentSender).build()
-                                )
-                            } catch (t: Throwable) {
-                                viewModel.setGoogleAuthBusy(false)
-                                val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
-                                viewModel.emitUiMessage("Google-Anmeldung abgebrochen ($detail).")
-                            }
-                        },
-                        onCancelled = { detail ->
-                            viewModel.setGoogleAuthBusy(false)
-                            val msg = if (!detail.isNullOrBlank()) {
-                                "Google-Anmeldung abgebrochen ($detail)."
-                            } else {
-                                googleLoginCancelledMsg
-                            }
-                            viewModel.emitUiMessage(msg)
-                        },
-                        onError = { errorMsg ->
-                            viewModel.setGoogleAuthBusy(false)
-                            viewModel.emitUiMessage(errorMsg)
-                        }
+                    googleWorkspaceAuthLauncher.launch(
+                        IntentSenderRequest.Builder(pendingIntent.intentSender).build()
                     )
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    viewModel.setGoogleAuthBusy(false)
-                    throw e
                 } catch (t: Throwable) {
                     viewModel.setGoogleAuthBusy(false)
                     val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
                     viewModel.emitUiMessage("Google-Anmeldung abgebrochen ($detail).")
                 }
+            },
+            onCancelled = { detail ->
+                viewModel.setGoogleAuthBusy(false)
+                val msg = if (!detail.isNullOrBlank()) {
+                    "Google-Anmeldung abgebrochen ($detail)."
+                } else {
+                    googleLoginCancelledMsg
+                }
+                viewModel.emitUiMessage(msg)
+            },
+            onError = { errorMsg ->
+                viewModel.setGoogleAuthBusy(false)
+                viewModel.emitUiMessage(errorMsg)
+            }
+        )
+    }
+
+    val triggerGoogleSignIn: () -> Unit = {
+        if (!isGoogleAuthBusy) {
+            viewModel.setGoogleAuthBusy(true)
+            try {
+                googleSignInLauncher.launch(createGoogleSignInIntent(context))
+            } catch (t: Throwable) {
+                viewModel.setGoogleAuthBusy(false)
+                val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
+                viewModel.emitUiMessage("Google-Anmeldung abgebrochen ($detail).")
             }
         }
     }

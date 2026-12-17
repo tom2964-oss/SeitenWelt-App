@@ -5,35 +5,33 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.MutableContextWrapper
-import android.util.Base64
 import android.util.Log
-import androidx.credentials.ClearCredentialStateRequest
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
-import java.security.SecureRandom
-import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 private const val TAG = "GoogleAccountAuth"
 private const val OWN_WEB_CLIENT_ID =
     "780777758032-mc8urlkmrukbuoq943gb6mm9ceabp14o.apps.googleusercontent.com"
 
+private val CALENDAR_READONLY_SCOPE = Scope("https://www.googleapis.com/auth/calendar.readonly")
+private val CALENDAR_EVENTS_SCOPE = Scope("https://www.googleapis.com/auth/calendar.events")
+private val GMAIL_MODIFY_SCOPE = Scope("https://www.googleapis.com/auth/gmail.modify")
+private val GMAIL_SEND_SCOPE = Scope("https://www.googleapis.com/auth/gmail.send")
+
 private val GOOGLE_WORKSPACE_SCOPES = listOf(
-    Scope("https://www.googleapis.com/auth/calendar.readonly"),
-    Scope("https://www.googleapis.com/auth/calendar.events"),
-    Scope("https://www.googleapis.com/auth/gmail.modify"),
-    Scope("https://www.googleapis.com/auth/gmail.send")
+    CALENDAR_READONLY_SCOPE,
+    CALENDAR_EVENTS_SCOPE,
+    GMAIL_MODIFY_SCOPE,
+    GMAIL_SEND_SCOPE
 )
 
 private tailrec fun Context?.findActivityForGoogleAuth(): Activity? = when (this) {
@@ -42,89 +40,84 @@ private tailrec fun Context?.findActivityForGoogleAuth(): Activity? = when (this
     else -> null
 }
 
-private fun generateNonce(byteLength: Int = 24): String {
-    val randomBytes = ByteArray(byteLength)
-    SecureRandom().nextBytes(randomBytes)
-    return Base64.encodeToString(randomBytes, Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING)
-}
-
 private fun formatApiExceptionDetail(e: ApiException): String =
     "Code ${e.statusCode}: ${e.message ?: e.localizedMessage ?: "ApiException"}"
 
-suspend fun signInWithGoogleAndAuthorizeWorkspace(
+@Suppress("DEPRECATION")
+private fun buildGoogleSignInClient(context: Context): GoogleSignInClient {
+    val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+        .requestEmail()
+        .requestIdToken(OWN_WEB_CLIENT_ID)
+        .requestScopes(
+            CALENDAR_READONLY_SCOPE,
+            CALENDAR_EVENTS_SCOPE,
+            GMAIL_MODIFY_SCOPE,
+            GMAIL_SEND_SCOPE
+        )
+        .build()
+    val hostContext = context.findActivityForGoogleAuth() ?: context.applicationContext
+    return GoogleSignIn.getClient(hostContext, gso)
+}
+
+@Suppress("DEPRECATION")
+fun createGoogleSignInIntent(context: Context): Intent =
+    buildGoogleSignInClient(context).signInIntent
+
+@Suppress("DEPRECATION")
+fun handleGoogleSignInIntentResult(
     context: Context,
+    resultCode: Int,
+    data: Intent?,
     onAccountSignedIn: (email: String, displayName: String) -> Unit,
     onWorkspaceTokenAcquired: (String) -> Unit,
     onWorkspaceResolutionRequired: (PendingIntent) -> Unit,
     onCancelled: (String?) -> Unit,
     onError: (String) -> Unit
 ) {
-    val activity = context.findActivityForGoogleAuth() ?: run {
-        onError("Google-Anmeldung erfordert einen aktiven Bildschirmkontext.")
+    if (data == null) {
+        onCancelled("resultCode=$resultCode, data=null")
         return
     }
-
-    var credentialErrorDetail: String? = null
     try {
-        val credentialManager = CredentialManager.create(activity)
-        val googleOption = GetSignInWithGoogleOption.Builder(OWN_WEB_CLIENT_ID)
-            .setNonce(generateNonce())
-            .build()
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleOption)
-            .build()
-
-        val response = credentialManager.getCredential(
-            context = MutableContextWrapper(activity),
-            request = request
-        )
-        val credential = response.credential
-        if (credential is CustomCredential &&
-            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-        ) {
-            val googleId = GoogleIdTokenCredential.createFrom(credential.data)
-            val email = googleId.id.trim()
-            val displayName = googleId.displayName?.trim().orEmpty()
-                .ifBlank { email.substringBefore('@') }
-            onAccountSignedIn(email, displayName)
-            requestGoogleWorkspaceAuthorization(
-                context = activity,
-                onTokenAcquired = onWorkspaceTokenAcquired,
-                onResolutionRequired = onWorkspaceResolutionRequired,
-                onError = onError
-            )
+        val account = GoogleSignIn.getSignedInAccountFromIntent(data)
+            .getResult(ApiException::class.java)
+        if (resultCode != Activity.RESULT_OK) {
+            onCancelled("resultCode=$resultCode")
             return
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: GetCredentialCancellationException) {
-        val detail = "CredentialManager(${e.type}): ${e.errorMessage ?: e.message ?: "abgebrochen"}"
-        onCancelled(detail)
-        return
-    } catch (e: GoogleIdTokenParsingException) {
-        credentialErrorDetail = "Token-Parsing: ${e.message ?: e.localizedMessage ?: "ungültig"}"
-        Log.w(TAG, "Ungültiges Google-ID-Token", e)
-    } catch (e: GetCredentialException) {
-        credentialErrorDetail = "CredentialManager(${e.type}): ${e.errorMessage ?: e.message ?: "fehlgeschlagen"}"
-        Log.w(TAG, "CredentialManager fehlgeschlagen (${e.type}), wechsle auf OAuth-Direktautorisierung", e)
+        val email = account.email?.trim().orEmpty()
+        if (email.isBlank()) {
+            onError("Kein Google-Konto in der Antwort gefunden.")
+            return
+        }
+        val displayName = account.displayName?.trim().orEmpty()
+            .ifBlank { email.substringBefore('@') }
+        onAccountSignedIn(email, displayName)
+        requestGoogleWorkspaceAuthorization(
+            context = context,
+            onTokenAcquired = onWorkspaceTokenAcquired,
+            onResolutionRequired = onWorkspaceResolutionRequired,
+            onError = onError
+        )
+    } catch (e: ApiException) {
+        val detail = formatApiExceptionDetail(e)
+        if (e.statusCode == GoogleSignInStatusCodes.SIGN_IN_CANCELLED ||
+            e.statusCode == CommonStatusCodes.CANCELED
+        ) {
+            onCancelled(detail)
+        } else {
+            Log.w(TAG, "GoogleSignIn failed with code ${e.statusCode}", e)
+            onError("Google-Anmeldung fehlgeschlagen ($detail)")
+        }
     } catch (t: Throwable) {
-        credentialErrorDetail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
-        Log.w(TAG, "Unerwarteter Fehler bei CredentialManager", t)
+        Log.w(TAG, "Unexpected error in GoogleSignIn result", t)
+        val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
+        onError("Google-Anmeldung fehlgeschlagen ($detail)")
     }
-
-    // Fallback or direct OAuth flow when Credential Manager is unavailable or has no saved credential
-    requestGoogleWorkspaceAuthorization(
-        context = activity,
-        fallbackContextDetail = credentialErrorDetail,
-        onTokenAcquired = onWorkspaceTokenAcquired,
-        onResolutionRequired = onWorkspaceResolutionRequired,
-        onError = onError
-    )
 }
 
 fun requestGoogleWorkspaceAuthorization(
     context: Context,
-    fallbackContextDetail: String? = null,
     onTokenAcquired: (String) -> Unit,
     onResolutionRequired: (PendingIntent) -> Unit,
     onError: (String) -> Unit
@@ -133,8 +126,6 @@ fun requestGoogleWorkspaceAuthorization(
         onError("Google-Autorisierung erfordert einen aktiven Bildschirmkontext.")
         return
     }
-
-    val contextSuffix = fallbackContextDetail?.let { " | Vorher: $it" }.orEmpty()
 
     try {
         val request = AuthorizationRequest.Builder()
@@ -149,14 +140,14 @@ fun requestGoogleWorkspaceAuthorization(
                     if (pendingIntent != null) {
                         onResolutionRequired(pendingIntent)
                     } else {
-                        onError("Google-Berechtigung konnte nicht gestartet werden (PendingIntent=null)$contextSuffix")
+                        onError("Google-Berechtigung konnte nicht gestartet werden (PendingIntent=null)")
                     }
                 } else {
                     val token = result.accessToken
                     if (!token.isNullOrBlank()) {
                         onTokenAcquired(token)
                     } else {
-                        onError("Kein Zugriffstoken für Calendar & Gmail erhalten.$contextSuffix")
+                        onError("Kein Zugriffstoken für Calendar & Gmail erhalten.")
                     }
                 }
             }
@@ -167,12 +158,12 @@ fun requestGoogleWorkspaceAuthorization(
                 } else {
                     "${e::class.java.simpleName}: ${e.message ?: e.localizedMessage ?: "unbekannt"}"
                 }
-                onError("Google-Anmeldung fehlgeschlagen ($detail$contextSuffix)")
+                onError("Google-Anmeldung fehlgeschlagen ($detail)")
             }
     } catch (t: Throwable) {
         Log.w(TAG, "AuthorizationClient unavailable", t)
         val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
-        onError("Google-Dienste nicht verfügbar ($detail$contextSuffix)")
+        onError("Google-Dienste nicht verfügbar ($detail)")
     }
 }
 
@@ -243,12 +234,16 @@ fun trySilentWorkspaceAuthorization(
     }
 }
 
+@Suppress("DEPRECATION")
 suspend fun clearGoogleCredentialState(context: Context) {
     try {
-        CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-    } catch (e: CancellationException) {
-        throw e
+        val client = buildGoogleSignInClient(context)
+        suspendCancellableCoroutine { cont ->
+            client.signOut().addOnCompleteListener {
+                if (cont.isActive) cont.resume(Unit)
+            }
+        }
     } catch (t: Throwable) {
-        Log.d(TAG, "Credential state clear skipped", t)
+        Log.d(TAG, "GoogleSignIn signOut skipped", t)
     }
 }
