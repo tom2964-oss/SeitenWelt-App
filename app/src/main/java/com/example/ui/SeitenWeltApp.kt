@@ -1101,6 +1101,9 @@ private fun SeitenWeltShell() {
 
                     AppDestination.SETTINGS -> {
                         val savedTicketsCount = (savedLottoTicketsState as? UiState.Success)?.data?.size ?: 0
+                        val storedNotesCount = remember(destination, isBackupBusy) {
+                            LocalBackupManager.countAllStoredNotes(context)
+                        }
                         SettingsScreen(
                             settings = appSettings,
                             googleAccount = googleAccount,
@@ -1110,6 +1113,7 @@ private fun SeitenWeltShell() {
                             onGoogleSignInClick = triggerGoogleSignIn,
                             onGoogleSignOutClick = triggerGoogleSignOut,
                             bookmarkCount = savedBookmarks.size,
+                            noteCount = storedNotesCount,
                             ticketCount = savedTicketsCount,
                             winEntryCount = allWinEntries.size,
                             isBackupBusy = isBackupBusy,

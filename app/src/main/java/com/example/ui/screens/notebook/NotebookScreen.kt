@@ -1,11 +1,15 @@
 package com.example.ui.screens.notebook
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -118,6 +122,34 @@ fun NotebookScreen() {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                            IconButton(onClick = {
+                                val title = note.title.trim()
+                                val content = note.content.trim()
+                                val shareText = when {
+                                    title.isNotEmpty() && content.isNotEmpty() -> "$title\n\n$content"
+                                    title.isNotEmpty() -> title
+                                    else -> content
+                                }
+                                if (shareText.isNotEmpty()) {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, title.ifBlank { "Notiz" })
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    val chooser = Intent.createChooser(sendIntent, "Notiz teilen").apply {
+                                        if (context !is Activity) {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    }
+                                    try {
+                                        context.startActivity(chooser)
+                                    } catch (_: ActivityNotFoundException) {
+                                        // Ignorieren, falls kein Ziel zum Teilen vorhanden ist
+                                    }
+                                }
+                            }) {
+                                Icon(Icons.Rounded.Share, contentDescription = "Teilen")
                             }
                             IconButton(onClick = {
                                 val updated = notes.filterNot { it.id == note.id }

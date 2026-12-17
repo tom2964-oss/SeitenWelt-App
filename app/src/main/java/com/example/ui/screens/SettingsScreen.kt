@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,11 +33,15 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,17 +51,32 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.AppBrandingManager
+import com.example.data.local.LauncherIconVariant
 import com.example.data.local.LocalBackupManager
 import com.example.data.local.StoredAppSettings
 import com.example.data.local.StoredGoogleAccount
+import kotlinx.coroutines.launch
 import com.example.ui.theme.CalendarAccentBlueDark
 import com.example.ui.theme.CalendarAccentBlueLight
 import com.example.ui.theme.CalendarBadgeBgDark
@@ -86,6 +107,7 @@ fun SettingsScreen(
     onGoogleSignInClick: () -> Unit = {},
     onGoogleSignOutClick: () -> Unit = {},
     bookmarkCount: Int,
+    noteCount: Int = 0,
     ticketCount: Int,
     winEntryCount: Int,
     isBackupBusy: Boolean,
@@ -97,6 +119,31 @@ fun SettingsScreen(
 ) {
     BackHandler(onBack = onNavigateBack)
     val darkTheme = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val logoVersion by AppBrandingManager.logoVersion.collectAsState()
+    val activeVariant by AppBrandingManager.activeVariant.collectAsState()
+    var customLogoBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(Unit) {
+        AppBrandingManager.getSelectedVariant(context)
+    }
+    LaunchedEffect(logoVersion) {
+        customLogoBitmap = AppBrandingManager.loadCustomLogoBitmap(context)
+    }
+
+    val logoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedLogo = AppBrandingManager.saveCustomLogoFromUri(context, uri)
+                if (savedLogo != null) {
+                    customLogoBitmap = savedLogo
+                }
+            }
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -364,6 +411,210 @@ fun SettingsScreen(
                 }
             }
 
+            // App-Erscheinungsbild: Eigenes Logo & Startbildschirm-Icon (Launcher)
+            item {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_appearance_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_appearance_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Text(
+                            text = stringResource(R.string.settings_appearance_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { logoPickerLauncher.launch("image/*") }
+                            ) {
+                                val currentLogo = customLogoBitmap
+                                if (currentLogo != null) {
+                                    Image(
+                                        bitmap = currentLogo,
+                                        contentDescription = stringResource(R.string.discover_logo_cd),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Image(
+                                        painter = painterResource(id = activeVariant.previewDrawableRes),
+                                        contentDescription = stringResource(R.string.discover_logo_cd),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_custom_logo_label),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { logoPickerLauncher.launch("image/*") },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("settings_pick_logo_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PhotoCamera,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.settings_custom_logo_pick),
+                                            modifier = Modifier.padding(start = 6.dp),
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+
+                                    if (customLogoBitmap != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    AppBrandingManager.clearCustomLogo(context)
+                                                    customLogoBitmap = null
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.testTag("settings_reset_logo_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.RestartAlt,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.settings_custom_logo_reset),
+                                                modifier = Modifier.padding(start = 4.dp),
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_launcher_icon_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_launcher_icon_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                LauncherIconVariant.entries.forEach { variant ->
+                                    val isSelected = activeVariant == variant
+                                    Surface(
+                                        onClick = {
+                                            AppBrandingManager.setLauncherIconVariant(context, variant)
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isSelected) {
+                                            variant.accentColor.copy(alpha = if (darkTheme) 0.24f else 0.12f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                        },
+                                        border = BorderStroke(
+                                            width = if (isSelected) 1.75.dp else 1.dp,
+                                            color = if (isSelected) {
+                                                variant.accentColor
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .widthIn(min = 148.dp)
+                                            .testTag("settings_launcher_icon_${variant.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(id = variant.previewDrawableRes),
+                                                contentDescription = variant.label,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            )
+                                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                Text(
+                                                    text = variant.label,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = variant.subtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Local Storage Overview Card
             item {
                 Surface(
@@ -415,6 +666,7 @@ fun SettingsScreen(
                                     text = stringResource(
                                         R.string.settings_storage_stats,
                                         bookmarkCount,
+                                        noteCount,
                                         ticketCount,
                                         winEntryCount
                                     ),

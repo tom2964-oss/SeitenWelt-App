@@ -1,5 +1,13 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,7 +49,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mail
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -62,10 +72,12 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -73,7 +85,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -87,6 +102,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.data.local.AppBrandingManager
 import com.example.data.local.StoredGoogleAccount
 import com.example.data.model.Bookmark
 import com.example.data.model.BookmarkCategory
@@ -153,10 +169,15 @@ import com.example.ui.theme.LottoCloverShimmerStartDark
 import com.example.ui.theme.LottoCloverShimmerStartLight
 import com.example.ui.theme.PureSurface
 import com.example.ui.theme.SecureGreen
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun DiscoverScreen(
@@ -181,9 +202,47 @@ fun DiscoverScreen(
     onAddBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var omniboxInput by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<BookmarkCategory?>(null) }
     val darkTheme = isSystemInDarkTheme()
+
+    var customBannerBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var customLogoBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    val logoVersion by AppBrandingManager.logoVersion.collectAsState()
+    val activeIconVariant by AppBrandingManager.activeVariant.collectAsState()
+    LaunchedEffect(Unit) {
+        AppBrandingManager.getSelectedVariant(context)
+        customBannerBitmap = loadCustomBannerBitmap(context)
+    }
+    LaunchedEffect(logoVersion) {
+        customLogoBitmap = AppBrandingManager.loadCustomLogoBitmap(context)
+    }
+    val bannerPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedBitmap = saveCustomBannerFromUri(context, uri)
+                if (savedBitmap != null) {
+                    customBannerBitmap = savedBitmap
+                }
+            }
+        }
+    }
+    val logoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedLogo = AppBrandingManager.saveCustomLogoFromUri(context, uri)
+                if (savedLogo != null) {
+                    customLogoBitmap = savedLogo
+                }
+            }
+        }
+    }
 
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -232,17 +291,74 @@ fun DiscoverScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.discover_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = stringResource(R.string.discover_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { logoPickerLauncher.launch("image/*") }
+                                .testTag("discover_header_logo_button")
+                        ) {
+                            val headerLogo = customLogoBitmap
+                            if (headerLogo != null) {
+                                Image(
+                                    bitmap = headerLogo,
+                                    contentDescription = stringResource(R.string.discover_logo_cd),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(id = activeIconVariant.previewDrawableRes),
+                                    contentDescription = stringResource(R.string.discover_logo_cd),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.56f),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(2.dp)
+                                    .size(16.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PhotoCamera,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.discover_title),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.discover_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     Row(
@@ -459,7 +575,7 @@ fun DiscoverScreen(
             }
         }
 
-        // Elegant Banner Image Card
+        // Elegant Banner Image Card with custom gallery picker
         item {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -474,16 +590,85 @@ fun DiscoverScreen(
                     )
                     .testTag("discover_banner_card")
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.discover_banner),
-                    contentDescription = stringResource(R.string.discover_banner_cd),
-                    contentScale = ContentScale.Crop,
-                    alignment = BiasAlignment(0f, -0.55f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(250.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    val customBanner = customBannerBitmap
+                    if (customBanner != null) {
+                        Image(
+                            bitmap = customBanner,
+                            contentDescription = stringResource(R.string.discover_banner_cd),
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(390.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.discover_banner),
+                            contentDescription = stringResource(R.string.discover_banner_cd),
+                            contentScale = ContentScale.Crop,
+                            alignment = BiasAlignment(0f, -0.55f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(390.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (customBanner != null) {
+                            Surface(
+                                onClick = {
+                                    scope.launch {
+                                        clearCustomBanner(context)
+                                        customBannerBitmap = null
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.48f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .testTag("discover_banner_reset_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RestartAlt,
+                                        contentDescription = stringResource(R.string.discover_banner_reset_cd),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = { bannerPickerLauncher.launch("image/*") },
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.52f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("discover_banner_pick_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PhotoCamera,
+                                    contentDescription = stringResource(R.string.discover_banner_pick_cd),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -688,6 +873,8 @@ fun DiscoverScreen(
 
             // 2. Safe (Gold / Gelb hervorgehoben)
             val safeContainer = if (darkTheme) FolderSafeContainerDark else FolderSafeContainerLight
+            val safeCardSurface = if (darkTheme) Color(0xFF2A1A08) else Color(0xFFFFFBEB)
+            val safeBorderColor = if (darkTheme) FolderSafeAccentDark else Color(0xFFD97706)
             val safeIconTint = if (darkTheme) FolderSafeAccentDark else FolderSafeAccentLight
             val safeBadgeText = if (darkTheme) FolderSafeAccentDark else FolderSafeBadgeTextLight
             IntegratedAppCard(
@@ -696,12 +883,12 @@ fun DiscoverScreen(
                 icon = Icons.Rounded.Lock,
                 containerColor = safeContainer,
                 iconTint = safeIconTint,
-                cardContainerColor = safeContainer.copy(alpha = if (darkTheme) 0.55f else 0.85f),
-                cardBorder = BorderStroke(1.5.dp, safeIconTint.copy(alpha = if (darkTheme) 0.55f else 0.45f)),
+                cardContainerColor = safeCardSurface,
+                cardBorder = BorderStroke(1.5.dp, safeBorderColor.copy(alpha = if (darkTheme) 0.6f else 0.6f)),
                 iconBoxBrush = Brush.linearGradient(
-                    listOf(safeIconTint.copy(alpha = 0.30f), safeContainer)
+                    listOf(safeBorderColor.copy(alpha = 0.28f), safeContainer)
                 ),
-                iconBoxBorder = BorderStroke(1.dp, safeIconTint.copy(alpha = 0.45f)),
+                iconBoxBorder = BorderStroke(1.dp, safeBorderColor.copy(alpha = 0.5f)),
                 badgeText = stringResource(R.string.discover_folder_apps_count, 2),
                 badgeContainerColor = safeContainer,
                 badgeContentColor = safeBadgeText,
@@ -712,6 +899,7 @@ fun DiscoverScreen(
 
             // 3. Shoppen (Orange hervorgehoben)
             val shoppenContainer = if (darkTheme) FolderShoppenContainerDark else FolderShoppenContainerLight
+            val shoppenCardSurface = if (darkTheme) Color(0xFF2A1207) else Color(0xFFFFF7ED)
             val shoppenIconTint = if (darkTheme) FolderShoppenAccentDark else FolderShoppenAccentLight
             val shoppenBadgeText = if (darkTheme) FolderShoppenAccentDark else FolderShoppenBadgeTextLight
             IntegratedAppCard(
@@ -720,12 +908,12 @@ fun DiscoverScreen(
                 icon = Icons.Rounded.ShoppingBag,
                 containerColor = shoppenContainer,
                 iconTint = shoppenIconTint,
-                cardContainerColor = shoppenContainer.copy(alpha = if (darkTheme) 0.55f else 0.85f),
-                cardBorder = BorderStroke(1.5.dp, shoppenIconTint.copy(alpha = if (darkTheme) 0.55f else 0.45f)),
+                cardContainerColor = shoppenCardSurface,
+                cardBorder = BorderStroke(1.5.dp, shoppenIconTint.copy(alpha = if (darkTheme) 0.6f else 0.6f)),
                 iconBoxBrush = Brush.linearGradient(
-                    listOf(shoppenIconTint.copy(alpha = 0.30f), shoppenContainer)
+                    listOf(shoppenIconTint.copy(alpha = 0.28f), shoppenContainer)
                 ),
-                iconBoxBorder = BorderStroke(1.dp, shoppenIconTint.copy(alpha = 0.45f)),
+                iconBoxBorder = BorderStroke(1.dp, shoppenIconTint.copy(alpha = 0.5f)),
                 badgeText = stringResource(R.string.discover_folder_apps_count, 5),
                 badgeContainerColor = shoppenContainer,
                 badgeContentColor = shoppenBadgeText,
@@ -736,6 +924,7 @@ fun DiscoverScreen(
 
             // 4. TV (Pink / Magenta hervorgehoben)
             val tvContainer = if (darkTheme) FolderTvContainerDark else FolderTvContainerLight
+            val tvCardSurface = if (darkTheme) Color(0xFF2A0E1E) else Color(0xFFFDF2F8)
             val tvIconTint = if (darkTheme) FolderTvAccentDark else FolderTvAccentLight
             val tvBadgeText = if (darkTheme) FolderTvAccentDark else FolderTvBadgeTextLight
             IntegratedAppCard(
@@ -744,12 +933,12 @@ fun DiscoverScreen(
                 icon = Icons.Rounded.Tv,
                 containerColor = tvContainer,
                 iconTint = tvIconTint,
-                cardContainerColor = tvContainer.copy(alpha = if (darkTheme) 0.55f else 0.85f),
-                cardBorder = BorderStroke(1.5.dp, tvIconTint.copy(alpha = if (darkTheme) 0.55f else 0.45f)),
+                cardContainerColor = tvCardSurface,
+                cardBorder = BorderStroke(1.5.dp, tvIconTint.copy(alpha = if (darkTheme) 0.6f else 0.6f)),
                 iconBoxBrush = Brush.linearGradient(
-                    listOf(tvIconTint.copy(alpha = 0.30f), tvContainer)
+                    listOf(tvIconTint.copy(alpha = 0.28f), tvContainer)
                 ),
-                iconBoxBorder = BorderStroke(1.dp, tvIconTint.copy(alpha = 0.45f)),
+                iconBoxBorder = BorderStroke(1.dp, tvIconTint.copy(alpha = 0.5f)),
                 badgeText = stringResource(R.string.discover_folder_apps_count, 4),
                 badgeContainerColor = tvContainer,
                 badgeContentColor = tvBadgeText,
@@ -758,7 +947,7 @@ fun DiscoverScreen(
                 onClick = onOpenTvFolder
             )
        }
-            
+
 }      
         // Recent Session History Strip (only user's own visited pages)
         if (sessionHistory.isNotEmpty()) {
@@ -1150,5 +1339,87 @@ private fun IntegratedAppCard(
                 }
             }
         }
+    }
+}
+
+private const val BANNER_PREFS_NAME = "seitenwelt_banner_prefs"
+private const val BANNER_PREFS_PATH_KEY = "banner_image_path"
+private const val BANNER_FILE_NAME = "custom_discover_banner.jpg"
+private const val BANNER_MAX_DIM_PX = 1600
+
+private suspend fun loadCustomBannerBitmap(context: Context): ImageBitmap? = withContext(Dispatchers.IO) {
+    try {
+        val prefs = context.getSharedPreferences(BANNER_PREFS_NAME, Context.MODE_PRIVATE)
+        val savedPath = prefs.getString(BANNER_PREFS_PATH_KEY, null)?.takeIf { it.isNotBlank() }
+            ?: return@withContext null
+        val file = File(savedPath)
+        if (!file.exists()) return@withContext null
+        BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+private suspend fun saveCustomBannerFromUri(context: Context, uri: Uri): ImageBitmap? = withContext(Dispatchers.IO) {
+    try {
+        val decoded: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val width = info.size.width
+                val height = info.size.height
+                val maxSide = maxOf(width, height)
+                if (maxSide > BANNER_MAX_DIM_PX && maxSide > 0) {
+                    val scale = BANNER_MAX_DIM_PX.toFloat() / maxSide.toFloat()
+                    decoder.setTargetSize(
+                        (width * scale).toInt().coerceAtLeast(1),
+                        (height * scale).toInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        } else {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            var inSampleSize = 1
+            val maxSide = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+            while (maxSide / inSampleSize > BANNER_MAX_DIM_PX) {
+                inSampleSize *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { this.inSampleSize = inSampleSize }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return@withContext null
+        }
+
+        val destFile = File(context.filesDir, BANNER_FILE_NAME)
+        FileOutputStream(destFile).use { out ->
+            decoded.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            out.flush()
+        }
+
+        context.getSharedPreferences(BANNER_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(BANNER_PREFS_PATH_KEY, destFile.absolutePath)
+            .apply()
+
+        decoded.asImageBitmap()
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+private suspend fun clearCustomBanner(context: Context) = withContext(Dispatchers.IO) {
+    try {
+        context.getSharedPreferences(BANNER_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(BANNER_PREFS_PATH_KEY)
+            .apply()
+        val file = File(context.filesDir, BANNER_FILE_NAME)
+        if (file.exists()) {
+            file.delete()
+        }
+    } catch (_: Throwable) {
+        // Ignorieren
     }
 }

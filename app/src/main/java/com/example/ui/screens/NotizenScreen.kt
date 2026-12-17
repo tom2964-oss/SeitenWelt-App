@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -214,6 +218,35 @@ fun NotizenScreen(onBack: () -> Unit) {
                             ),
                             modifier = Modifier.weight(1f)
                         )
+
+                        IconButton(onClick = {
+                            val titel = aktiveNotiz.titel.trim()
+                            val inhalt = aktiveNotiz.inhalt.trim()
+                            val shareText = when {
+                                titel.isNotEmpty() && inhalt.isNotEmpty() -> "$titel\n\n$inhalt"
+                                titel.isNotEmpty() -> titel
+                                else -> inhalt
+                            }
+                            if (shareText.isNotEmpty()) {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, titel.ifBlank { "Notiz" })
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                }
+                                val chooser = Intent.createChooser(sendIntent, "Notiz teilen").apply {
+                                    if (context !is Activity) {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                }
+                                try {
+                                    context.startActivity(chooser)
+                                } catch (_: ActivityNotFoundException) {
+                                    // Ignorieren, falls kein Ziel zum Teilen vorhanden ist
+                                }
+                            }
+                        }) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Teilen", tint = amberFarbe)
+                        }
 
                         IconButton(onClick = {
                             val gefiltert = notizen.filterNot { it.id == aktiveNotiz.id }

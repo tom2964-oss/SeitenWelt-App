@@ -34,6 +34,8 @@
     <string name="discover_omnibox_hint">URL eingeben oder im Web suchen…</string>
     <string name="discover_go_cd">Webseite öffnen</string>
     <string name="discover_banner_cd">Startseiten-Bannerbild</string>
+    <string name="discover_banner_pick_cd">Eigenes Banner-Bild auswählen</string>
+    <string name="discover_banner_reset_cd">Standard-Banner wiederherstellen</string>
     <string name="discover_recent_title">Kürzlich besucht</string>
     <string name="discover_directory_title">Meine Seiten</string>
     <string name="discover_empty_title">Noch keine eigenen Seiten</string>
@@ -468,18 +470,18 @@
     <string name="settings_subtitle">Lokale Speicherung, Lotto-Prüfung &amp; Backup</string>
     <string name="settings_back_cd">Zurück zu Entdecken</string>
     <string name="settings_storage_title">Dauerhafter Gerätespeicher</string>
-    <string name="settings_storage_body">Alle Lesezeichen, Tabs, Lottoscheine und Jahres-Gewinnbilanzen bleiben dauerhaft lokal und offline auf deinem Gerät gespeichert.</string>
-    <string name="settings_storage_stats">%1$d Lesezeichen • %2$d Lottoscheine • %3$d Gewinne</string>
+    <string name="settings_storage_body">Alle Lesezeichen, Notizen, Tabs, Lottoscheine und Jahres-Gewinnbilanzen bleiben dauerhaft lokal und offline auf deinem Gerät gespeichert.</string>
+    <string name="settings_storage_stats">%1$d Lesezeichen • %2$d Notizen • %3$d Lottoscheine • %4$d Gewinne</string>
     <string name="settings_lotto_section_title">Lotto-Automatik</string>
     <string name="settings_auto_check_title">Gewinne automatisch prüfen</string>
     <string name="settings_auto_check_subtitle">Beim App-Start und Betreten des Lotto-Centers automatisch neueste Quoten &amp; Zahlen abgleichen.</string>
     <string name="settings_backup_section_title">Datensicherung (Lokal)</string>
-    <string name="settings_backup_section_subtitle">Exportiere alle Lesezeichen, Lottoscheine und Jahres-Gewinnbilanzen als JSON-Datei oder importiere ein Backup ohne Duplikate.</string>
+    <string name="settings_backup_section_subtitle">Exportiere alle Lesezeichen, Notizen &amp; Blog-Einträge, Lottoscheine und Jahres-Gewinnbilanzen als JSON-Datei oder importiere ein Backup ohne Duplikate.</string>
     <string name="settings_backup_export_btn">Backup exportieren</string>
     <string name="settings_backup_import_btn">Backup importieren</string>
-    <string name="settings_backup_export_success">Backup exportiert: %1$d Lesezeichen, %2$d Scheine, %3$d Gewinne</string>
+    <string name="settings_backup_export_success">Backup exportiert: %1$d Lesezeichen, %2$d Notizen, %3$d Scheine, %4$d Gewinne</string>
     <string name="settings_backup_export_error">Backup konnte nicht exportiert werden.</string>
-    <string name="settings_backup_import_success">Import ohne Duplikate: %1$d Lesezeichen, %2$d Scheine, %3$d Gewinne</string>
+    <string name="settings_backup_import_success">Import ohne Duplikate: %1$d Lesezeichen, %2$d Notizen, %3$d Scheine, %4$d Gewinne</string>
     <string name="settings_backup_import_error">Backup-Datei konnte nicht eingelesen werden.</string>
 
     <!-- Google Account Sign-In for Smartphone (Calendar & Gmail) -->
@@ -502,4 +504,14 @@
     <string name="google_logout_success">Vom Google-Konto abgemeldet</string>
     <string name="lotto_clover_cd">Grünes vierblättriges Kleeblatt</string>
     <string name="nav_notebook">Notizbuch</string>
+
+    <!-- App-Erscheinungsbild & Startbildschirm-Icon -->
+    <string name="discover_logo_cd">App-Logo ändern</string>
+    <string name="settings_appearance_title">App-Erscheinungsbild</string>
+    <string name="settings_appearance_subtitle">Wähle ein eigenes App-Logo aus der Galerie oder wechsle das Startbildschirm-Icon.</string>
+    <string name="settings_custom_logo_label">Eigenes App-Logo (Header)</string>
+    <string name="settings_custom_logo_pick">Logo aus Galerie wählen</string>
+    <string name="settings_custom_logo_reset">Zurücksetzen</string>
+    <string name="settings_launcher_icon_title">Startbildschirm-Icon (Launcher)</string>
+    <string name="settings_launcher_icon_hint">Das neue Symbol erscheint nach einigen Sekunden auf dem Android-Startbildschirm.</string>
 </resources>

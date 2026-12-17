@@ -841,6 +841,7 @@ class SeitenWeltViewModel(
                         safeFormatTemplate(
                             successTemplate,
                             summary.bookmarkCount,
+                            summary.noteCount,
                             summary.ticketCount,
                             summary.winEntryCount
                         )
@@ -871,6 +872,7 @@ class SeitenWeltViewModel(
                         safeFormatTemplate(
                             successTemplate,
                             summary.importedBookmarks,
+                            summary.importedNotes,
                             summary.importedTickets,
                             summary.importedWinEntries
                         )
