@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.screens.NotizenScreen
 import com.example.ui.screens.notebook.NotebookScreen
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.Edit
@@ -279,6 +280,7 @@ private fun SeitenWeltShell() {
     var showTabsSheet by remember { mutableStateOf(false) }
     var showShoppenDialog by remember { mutableStateOf(false) }
     var showTvDialog by remember { mutableStateOf(false) }
+    var zeigeNotizen by remember { mutableStateOf(false) }
     var safeDialogState by remember { mutableStateOf<SafeDialogState>(SafeDialogState.Closed) }
     var fullscreenCustomView by remember { mutableStateOf<View?>(null) }
     var fullscreenViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
@@ -774,6 +776,9 @@ private fun SeitenWeltShell() {
                                 },
                                 onOpenLotto = {
                                     viewModel.navigateTo(AppDestination.LOTTO)
+                                },
+                                onOpenNotizen = {
+                            zeigeNotizen = true
                                 },
                                 onOpenSettings = {
                                     viewModel.navigateTo(AppDestination.SETTINGS)
@@ -1271,7 +1276,11 @@ private fun SeitenWeltShell() {
             onDismiss = { showTabsSheet = false }
         )
     }
-
+    if (zeigeNotizen) {
+            NotizenScreen(
+                onBack = { zeigeNotizen = false }
+            )
+        }
     if (showShoppenDialog) {
         ShoppenFolderDialog(
             onDismiss = { showShoppenDialog = false },
