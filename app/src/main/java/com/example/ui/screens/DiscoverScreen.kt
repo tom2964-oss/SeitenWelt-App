@@ -759,6 +759,7 @@ fun DiscoverScreen(
             )
         )
     }
+        }
 
         // Recent Session History Strip (only user's own visited pages)
         if (sessionHistory.isNotEmpty()) {
