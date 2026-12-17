@@ -59,7 +59,12 @@ fun requestGmailAuthorization(
         }
         .addOnFailureListener { e ->
             Log.w("GmailAuth", "Authorization request failed", e)
-            onError(e.localizedMessage ?: "Verbindung mit Gmail fehlgeschlagen.")
+            val detail = if (e is ApiException) {
+                "Code ${e.statusCode}: ${e.message ?: e.localizedMessage ?: "ApiException"}"
+            } else {
+                e.message ?: e.localizedMessage ?: "Verbindung mit Gmail fehlgeschlagen."
+            }
+            onError("Gmail-Autorisierung fehlgeschlagen ($detail)")
         }
 }
 
@@ -71,13 +76,17 @@ fun handleGmailAuthorizationResult(
     onCancelled: () -> Unit,
     onError: (String) -> Unit
 ) {
-    if (resultCode != Activity.RESULT_OK || data == null) {
+    if (data == null) {
         onCancelled()
         return
     }
     try {
         val result = Identity.getAuthorizationClient(context)
             .getAuthorizationResultFromIntent(data)
+        if (resultCode != Activity.RESULT_OK) {
+            onCancelled()
+            return
+        }
         val token = result.accessToken
         if (!token.isNullOrBlank()) {
             onTokenAcquired(token)
@@ -89,10 +98,10 @@ fun handleGmailAuthorizationResult(
             onCancelled()
         } else {
             Log.w("GmailAuth", "Authorization intent failed with code ${e.statusCode}", e)
-            onError(e.localizedMessage ?: "Gmail-Autorisierung fehlgeschlagen.")
+            onError("Gmail-Autorisierung fehlgeschlagen (Code ${e.statusCode}: ${e.message ?: e.localizedMessage ?: "ApiException"})")
         }
     } catch (e: Exception) {
         Log.w("GmailAuth", "Unexpected error parsing authorization result", e)
-        onError(e.localizedMessage ?: "Gmail-Autorisierung fehlgeschlagen.")
+        onError("Gmail-Autorisierung fehlgeschlagen (${e.message ?: e.localizedMessage ?: "unbekannt"})")
     }
 }

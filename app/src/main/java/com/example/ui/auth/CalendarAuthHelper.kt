@@ -59,7 +59,12 @@ fun requestCalendarAuthorization(
         }
         .addOnFailureListener { e ->
             Log.w("CalendarAuth", "Authorization request failed", e)
-            onError(e.localizedMessage ?: "Verbindung mit Google Calendar fehlgeschlagen.")
+            val detail = if (e is ApiException) {
+                "Code ${e.statusCode}: ${e.message ?: e.localizedMessage ?: "ApiException"}"
+            } else {
+                e.message ?: e.localizedMessage ?: "Verbindung mit Google Calendar fehlgeschlagen."
+            }
+            onError("Kalender-Autorisierung fehlgeschlagen ($detail)")
         }
 }
 
@@ -71,13 +76,17 @@ fun handleCalendarAuthorizationResult(
     onCancelled: () -> Unit,
     onError: (String) -> Unit
 ) {
-    if (resultCode != Activity.RESULT_OK || data == null) {
+    if (data == null) {
         onCancelled()
         return
     }
     try {
         val result = Identity.getAuthorizationClient(context)
             .getAuthorizationResultFromIntent(data)
+        if (resultCode != Activity.RESULT_OK) {
+            onCancelled()
+            return
+        }
         val token = result.accessToken
         if (!token.isNullOrBlank()) {
             onTokenAcquired(token)
@@ -89,10 +98,10 @@ fun handleCalendarAuthorizationResult(
             onCancelled()
         } else {
             Log.w("CalendarAuth", "Authorization intent failed with code ${e.statusCode}", e)
-            onError(e.localizedMessage ?: "Kalender-Autorisierung fehlgeschlagen.")
+            onError("Kalender-Autorisierung fehlgeschlagen (Code ${e.statusCode}: ${e.message ?: e.localizedMessage ?: "ApiException"})")
         }
     } catch (e: Exception) {
         Log.w("CalendarAuth", "Unexpected error parsing authorization result", e)
-        onError(e.localizedMessage ?: "Kalender-Autorisierung fehlgeschlagen.")
+        onError("Kalender-Autorisierung fehlgeschlagen (${e.message ?: e.localizedMessage ?: "unbekannt"})")
     }
 }

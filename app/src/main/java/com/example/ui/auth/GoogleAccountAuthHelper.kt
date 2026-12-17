@@ -26,6 +26,8 @@ import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 
 private const val TAG = "GoogleAccountAuth"
+private const val OWN_WEB_CLIENT_ID =
+    "780777758032-mc8urlkmrukbuoq943gb6mm9ceabp14o.apps.googleusercontent.com"
 
 private val GOOGLE_WORKSPACE_SCOPES = listOf(
     Scope("https://www.googleapis.com/auth/calendar.readonly"),
@@ -40,26 +42,21 @@ private tailrec fun Context?.findActivityForGoogleAuth(): Activity? = when (this
     else -> null
 }
 
-private fun resolveWebClientId(context: Context): String? = try {
-    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    if (resId != 0) context.getString(resId).takeIf { it.isNotBlank() } else null
-} catch (t: Throwable) {
-    Log.w(TAG, "default_web_client_id konnte nicht geladen werden", t)
-    null
-}
-
 private fun generateNonce(byteLength: Int = 24): String {
     val randomBytes = ByteArray(byteLength)
     SecureRandom().nextBytes(randomBytes)
     return Base64.encodeToString(randomBytes, Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING)
 }
 
+private fun formatApiExceptionDetail(e: ApiException): String =
+    "Code ${e.statusCode}: ${e.message ?: e.localizedMessage ?: "ApiException"}"
+
 suspend fun signInWithGoogleAndAuthorizeWorkspace(
     context: Context,
     onAccountSignedIn: (email: String, displayName: String) -> Unit,
     onWorkspaceTokenAcquired: (String) -> Unit,
     onWorkspaceResolutionRequired: (PendingIntent) -> Unit,
-    onCancelled: () -> Unit,
+    onCancelled: (String?) -> Unit,
     onError: (String) -> Unit
 ) {
     val activity = context.findActivityForGoogleAuth() ?: run {
@@ -67,55 +64,58 @@ suspend fun signInWithGoogleAndAuthorizeWorkspace(
         return
     }
 
-    val webClientId = resolveWebClientId(activity)
-    if (webClientId != null) {
-        try {
-            val credentialManager = CredentialManager.create(activity)
-            val googleOption = GetSignInWithGoogleOption.Builder(webClientId)
-                .setNonce(generateNonce())
-                .build()
-            val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleOption)
-                .build()
+    var credentialErrorDetail: String? = null
+    try {
+        val credentialManager = CredentialManager.create(activity)
+        val googleOption = GetSignInWithGoogleOption.Builder(OWN_WEB_CLIENT_ID)
+            .setNonce(generateNonce())
+            .build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleOption)
+            .build()
 
-            val response = credentialManager.getCredential(
-                context = MutableContextWrapper(activity),
-                request = request
+        val response = credentialManager.getCredential(
+            context = MutableContextWrapper(activity),
+            request = request
+        )
+        val credential = response.credential
+        if (credential is CustomCredential &&
+            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            val googleId = GoogleIdTokenCredential.createFrom(credential.data)
+            val email = googleId.id.trim()
+            val displayName = googleId.displayName?.trim().orEmpty()
+                .ifBlank { email.substringBefore('@') }
+            onAccountSignedIn(email, displayName)
+            requestGoogleWorkspaceAuthorization(
+                context = activity,
+                onTokenAcquired = onWorkspaceTokenAcquired,
+                onResolutionRequired = onWorkspaceResolutionRequired,
+                onError = onError
             )
-            val credential = response.credential
-            if (credential is CustomCredential &&
-                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-            ) {
-                val googleId = GoogleIdTokenCredential.createFrom(credential.data)
-                val email = googleId.id.trim()
-                val displayName = googleId.displayName?.trim().orEmpty()
-                    .ifBlank { email.substringBefore('@') }
-                onAccountSignedIn(email, displayName)
-                requestGoogleWorkspaceAuthorization(
-                    context = activity,
-                    onTokenAcquired = onWorkspaceTokenAcquired,
-                    onResolutionRequired = onWorkspaceResolutionRequired,
-                    onError = onError
-                )
-                return
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: GetCredentialCancellationException) {
-            onCancelled()
             return
-        } catch (e: GoogleIdTokenParsingException) {
-            Log.w(TAG, "Ungültiges Google-ID-Token", e)
-        } catch (e: GetCredentialException) {
-            Log.w(TAG, "CredentialManager fehlgeschlagen (${e.type}), wechsle auf OAuth-Direktautorisierung", e)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Unerwarteter Fehler bei CredentialManager", t)
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: GetCredentialCancellationException) {
+        val detail = "CredentialManager(${e.type}): ${e.errorMessage ?: e.message ?: "abgebrochen"}"
+        onCancelled(detail)
+        return
+    } catch (e: GoogleIdTokenParsingException) {
+        credentialErrorDetail = "Token-Parsing: ${e.message ?: e.localizedMessage ?: "ungültig"}"
+        Log.w(TAG, "Ungültiges Google-ID-Token", e)
+    } catch (e: GetCredentialException) {
+        credentialErrorDetail = "CredentialManager(${e.type}): ${e.errorMessage ?: e.message ?: "fehlgeschlagen"}"
+        Log.w(TAG, "CredentialManager fehlgeschlagen (${e.type}), wechsle auf OAuth-Direktautorisierung", e)
+    } catch (t: Throwable) {
+        credentialErrorDetail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
+        Log.w(TAG, "Unerwarteter Fehler bei CredentialManager", t)
     }
 
     // Fallback or direct OAuth flow when Credential Manager is unavailable or has no saved credential
     requestGoogleWorkspaceAuthorization(
         context = activity,
+        fallbackContextDetail = credentialErrorDetail,
         onTokenAcquired = onWorkspaceTokenAcquired,
         onResolutionRequired = onWorkspaceResolutionRequired,
         onError = onError
@@ -124,6 +124,7 @@ suspend fun signInWithGoogleAndAuthorizeWorkspace(
 
 fun requestGoogleWorkspaceAuthorization(
     context: Context,
+    fallbackContextDetail: String? = null,
     onTokenAcquired: (String) -> Unit,
     onResolutionRequired: (PendingIntent) -> Unit,
     onError: (String) -> Unit
@@ -132,6 +133,8 @@ fun requestGoogleWorkspaceAuthorization(
         onError("Google-Autorisierung erfordert einen aktiven Bildschirmkontext.")
         return
     }
+
+    val contextSuffix = fallbackContextDetail?.let { " | Vorher: $it" }.orEmpty()
 
     try {
         val request = AuthorizationRequest.Builder()
@@ -146,24 +149,30 @@ fun requestGoogleWorkspaceAuthorization(
                     if (pendingIntent != null) {
                         onResolutionRequired(pendingIntent)
                     } else {
-                        onError("Google-Berechtigung konnte nicht gestartet werden.")
+                        onError("Google-Berechtigung konnte nicht gestartet werden (PendingIntent=null)$contextSuffix")
                     }
                 } else {
                     val token = result.accessToken
                     if (!token.isNullOrBlank()) {
                         onTokenAcquired(token)
                     } else {
-                        onError("Kein Zugriffstoken für Calendar & Gmail erhalten.")
+                        onError("Kein Zugriffstoken für Calendar & Gmail erhalten.$contextSuffix")
                     }
                 }
             }
             .addOnFailureListener { e ->
                 Log.w(TAG, "Workspace authorization failed", e)
-                onError(e.localizedMessage ?: "Google-Konto konnte auf diesem Gerät nicht autorisiert werden.")
+                val detail = if (e is ApiException) {
+                    formatApiExceptionDetail(e)
+                } else {
+                    "${e::class.java.simpleName}: ${e.message ?: e.localizedMessage ?: "unbekannt"}"
+                }
+                onError("Google-Anmeldung fehlgeschlagen ($detail$contextSuffix)")
             }
     } catch (t: Throwable) {
         Log.w(TAG, "AuthorizationClient unavailable", t)
-        onError(t.localizedMessage ?: "Google-Dienste auf diesem Gerät nicht verfügbar.")
+        val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
+        onError("Google-Dienste nicht verfügbar ($detail$contextSuffix)")
     }
 }
 
@@ -172,32 +181,38 @@ fun handleGoogleWorkspaceAuthorizationResult(
     resultCode: Int,
     data: Intent?,
     onTokenAcquired: (String) -> Unit,
-    onCancelled: () -> Unit,
+    onCancelled: (String?) -> Unit,
     onError: (String) -> Unit
 ) {
-    if (resultCode != Activity.RESULT_OK || data == null) {
-        onCancelled()
+    if (data == null) {
+        onCancelled("resultCode=$resultCode, data=null")
         return
     }
     try {
         val result = Identity.getAuthorizationClient(context)
             .getAuthorizationResultFromIntent(data)
+        if (resultCode != Activity.RESULT_OK) {
+            onCancelled("resultCode=$resultCode")
+            return
+        }
         val token = result.accessToken
         if (!token.isNullOrBlank()) {
             onTokenAcquired(token)
         } else {
-            onError("Kein Zugriffstoken für Calendar & Gmail erhalten.")
+            onError("Kein Zugriffstoken für Calendar & Gmail erhalten (resultCode=$resultCode).")
         }
     } catch (e: ApiException) {
+        val detail = formatApiExceptionDetail(e)
         if (e.statusCode == CommonStatusCodes.CANCELED) {
-            onCancelled()
+            onCancelled(detail)
         } else {
             Log.w(TAG, "Authorization intent failed with code ${e.statusCode}", e)
-            onError(e.localizedMessage ?: "Google-Autorisierung fehlgeschlagen.")
+            onError("Google-Anmeldung fehlgeschlagen ($detail)")
         }
     } catch (t: Throwable) {
         Log.w(TAG, "Unexpected error parsing authorization result", t)
-        onError(t.localizedMessage ?: "Google-Autorisierung fehlgeschlagen.")
+        val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
+        onError("Google-Autorisierung fehlgeschlagen ($detail)")
     }
 }
 

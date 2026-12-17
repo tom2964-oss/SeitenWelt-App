@@ -570,11 +570,16 @@ private fun SeitenWeltShell() {
                     successMessage = googleLoginSuccessFullMsg
                 )
             },
-            onCancelled = {
+            onCancelled = { detail ->
                 if (viewModel.googleAccountState.value.isSignedIn) {
                     viewModel.emitUiMessage(googleLoginSuccessAccountOnlyMsg)
                 } else {
-                    viewModel.emitUiMessage(googleLoginCancelledMsg)
+                    val msg = if (!detail.isNullOrBlank()) {
+                        "Google-Anmeldung abgebrochen ($detail)."
+                    } else {
+                        googleLoginCancelledMsg
+                    }
+                    viewModel.emitUiMessage(msg)
                 }
             },
             onError = { errorMsg ->
@@ -606,14 +611,18 @@ private fun SeitenWeltShell() {
                                 )
                             } catch (t: Throwable) {
                                 viewModel.setGoogleAuthBusy(false)
-                                viewModel.emitUiMessage(
-                                    t.localizedMessage ?: googleLoginCancelledMsg
-                                )
+                                val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
+                                viewModel.emitUiMessage("Google-Anmeldung abgebrochen ($detail).")
                             }
                         },
-                        onCancelled = {
+                        onCancelled = { detail ->
                             viewModel.setGoogleAuthBusy(false)
-                            viewModel.emitUiMessage(googleLoginCancelledMsg)
+                            val msg = if (!detail.isNullOrBlank()) {
+                                "Google-Anmeldung abgebrochen ($detail)."
+                            } else {
+                                googleLoginCancelledMsg
+                            }
+                            viewModel.emitUiMessage(msg)
                         },
                         onError = { errorMsg ->
                             viewModel.setGoogleAuthBusy(false)
@@ -625,7 +634,8 @@ private fun SeitenWeltShell() {
                     throw e
                 } catch (t: Throwable) {
                     viewModel.setGoogleAuthBusy(false)
-                    viewModel.emitUiMessage(t.localizedMessage ?: googleLoginCancelledMsg)
+                    val detail = "${t::class.java.simpleName}: ${t.message ?: t.localizedMessage ?: "unbekannt"}"
+                    viewModel.emitUiMessage("Google-Anmeldung abgebrochen ($detail).")
                 }
             }
         }
