@@ -747,13 +747,15 @@ private fun getOrCreateWebView(
 
 private fun applyDesktopUserAgent(webView: WebView, desktopMode: Boolean) {
     val defaultUa = WebSettings.getDefaultUserAgent(webView.context)
-    val desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+        .replace("; wv", "")
+        .replace(Regex("Version/\\d+\\.\\d+\\s+"), "")
+    val desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     val targetUa = if (desktopMode) desktopUa else defaultUa
     if (webView.settings.userAgentString != targetUa) {
         webView.settings.userAgentString = targetUa
     }
+    CookieManager.getInstance().flush()
 }
-
 fun shareUrl(context: Context, url: String, title: String) {
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
