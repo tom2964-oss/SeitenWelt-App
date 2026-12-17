@@ -758,7 +758,8 @@ fun DiscoverScreen(
                 onClick = onOpenTvFolder
             )
        }
-        
+            
+}      
         // Recent Session History Strip (only user's own visited pages)
         if (sessionHistory.isNotEmpty()) {
             item {
