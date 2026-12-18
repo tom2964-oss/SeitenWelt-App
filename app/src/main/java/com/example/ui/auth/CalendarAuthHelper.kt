@@ -1,11 +1,13 @@
 package com.example.ui.auth
 
 import android.app.Activity
+import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -22,9 +24,11 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-private const val DESKTOP_CLIENT_ID = "780777758032-otheuucdrj22f3e3qujl4s5p5s5m1chd.apps.googleusercontent.com"
+private const val DESKTOP_CLIENT_ID = "780777758032-otheuucdrj22f3e3quj84a5p6s5m1chd.apps.googleusercontent" + ".com"
 private const val DESKTOP_CLIENT_SECRET = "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"
 private const val CALENDAR_SCOPE_STRING = "https://" + "www.googleapis" + ".com/auth/calendar.readonly https://" + "www.googleapis" + ".com/auth/calendar.events"
 
@@ -61,7 +65,6 @@ fun handleCalendarAuthorizationResult(
     onCancelled: () -> Unit,
     onError: (String) -> Unit
 ) {
-    // Nicht mehr nötig bei Browser-OAuth, bleibt für Kompatibilität erhalten
 }
 
 internal fun startGoogleBrowserOAuth(
@@ -72,11 +75,28 @@ internal fun startGoogleBrowserOAuth(
     onError: (String) -> Unit
 ) {
     val mainHandler = Handler(Looper.getMainLooper())
+    val app = activity.application
+    val resumedLatch = CountDownLatch(1)
+
+    val lifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(resumedActivity: Activity) {
+            if (resumedActivity == activity) {
+                resumedLatch.countDown()
+            }
+        }
+        override fun onActivityCreated(a: Activity, b: Bundle?) {}
+        override fun onActivityStarted(a: Activity) {}
+        override fun onActivityPaused(a: Activity) {}
+        override fun onActivityStopped(a: Activity) {}
+        override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+        override fun onActivityDestroyed(a: Activity) {}
+    }
+
     thread {
         var serverSocket: ServerSocket? = null
         try {
             serverSocket = ServerSocket(0)
-            serverSocket.soTimeout = 180_000
+            serverSocket.soTimeout = 300_000
             val port = serverSocket.localPort
             val redirectUri = "http://" + "127.0.0.1:$port"
 
@@ -94,13 +114,16 @@ internal fun startGoogleBrowserOAuth(
                 "&code_challenge=$codeChallenge" +
                 "&code_challenge_method=S256" +
                 "&access_type=offline" +
-                "&prompt=select_account+consent"
+                "&prompt=select_account"
+
+            app.registerActivityLifecycleCallbacks(lifecycleCallbacks)
 
             mainHandler.post {
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
                     activity.startActivity(intent)
                 } catch (e: Exception) {
+                    app.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
                     onError("Browser konnte nicht geöffnet werden: ${e.message}")
                 }
             }
@@ -120,7 +143,7 @@ internal fun startGoogleBrowserOAuth(
             }.toMap()
 
             val htmlResponse = "<html><body style='font-family:sans-serif;text-align:center;padding-top:60px;'>" +
-                "<h2>Anmeldung erfolgreich!</h2><p>Du kannst dieses Fenster jetzt schlie&szlig;en und zur <b>SeitenWelt-App</b> zur&uuml;ckkehren.</p></body></html>"
+                "<h2>Anmeldung erfolgreich!</h2><p>Bitte wechsle jetzt zur&uuml;ck zur <b>SeitenWelt-App</b>.</p></body></html>"
             val httpReply = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nConnection: close\r\n\r\n$htmlResponse"
             client.getOutputStream().write(httpReply.toByteArray(StandardCharsets.UTF_8))
             client.getOutputStream().flush()
@@ -133,10 +156,16 @@ internal fun startGoogleBrowserOAuth(
                 return@thread
             }
 
+            // Warten bis die App wieder im Vordergrund ist (Samsung gibt Netzwerk erst im Vordergrund frei!)
+            resumedLatch.await(120, TimeUnit.SECONDS)
+            Thread.sleep(300)
+
             val tokenUrl = "https://" + "oauth2.googleapis" + ".com/token"
             val tokenConn = (URL(tokenUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
+                connectTimeout = 20_000
+                readTimeout = 20_000
                 setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             }
             val postBody = "code=${URLEncoder.encode(authCode, "UTF-8")}" +
@@ -167,7 +196,10 @@ internal fun startGoogleBrowserOAuth(
             Log.e("BrowserOAuth", "OAuth failed", e)
             mainHandler.post { onError("$label-Autorisierung fehlgeschlagen: ${e.message ?: "Unbekannter Fehler"}") }
         } finally {
+            try { app.unregisterActivityLifecycleCallbacks(lifecycleCallbacks) } catch (_: Exception) {}
             try { serverSocket?.close() } catch (_: Exception) {}
         }
     }
 }
+
+
