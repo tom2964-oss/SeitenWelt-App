@@ -410,8 +410,8 @@ fun DiscoverScreen(
                             }
                         }
                    }
-                 
-          }       
+                }        
+            }       
 
         // Hero Search / URL Omnibox Card
         item {
