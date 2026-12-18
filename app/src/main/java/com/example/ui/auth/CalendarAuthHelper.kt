@@ -28,7 +28,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-private const val DESKTOP_CLIENT_ID = "780777758032-otheuucdrj22f3e3quj84a5p6s5m1chd.apps.googleusercontent" + ".com"
+private const val DESKTOP_CLIENT_ID = "780777758032-otheuucdrj22f3e3qujl4s5p5s5m1chd.apps.googleusercontent.com"
 private const val DESKTOP_CLIENT_SECRET = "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"
 private const val CALENDAR_SCOPE_STRING = "https://" + "www.googleapis" + ".com/auth/calendar.readonly https://" + "www.googleapis" + ".com/auth/calendar.events"
 
