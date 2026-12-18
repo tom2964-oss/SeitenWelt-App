@@ -723,7 +723,29 @@ fun DiscoverScreen(
                     testTag = "discover_gmail_app_card",
                     onClick = onOpenMail
                 )
+           Spacer(modifier = Modifier.height(10.dp))
 
+                    IntegratedAppCard(
+                        title = "GMX Mail",
+                        subtitle = "GMX Postfach öffnen",
+                        icon = Icons.Rounded.Mail,
+                        containerColor = if (darkTheme) GmailIconBoxStartDark else GmailIconBoxStartLight,
+                        iconTint = gmailIconTint,
+                        cardContainerColor = gmailCardBg,
+                        cardBorder = BorderStroke(
+                            width = 1.5.dp,
+                            color = gmailBorderColor.copy(alpha = if (darkTheme) 0.55f else 0.45f)
+                        ),
+                        iconBoxBrush = gmailIconBrush,
+                        iconBoxBorder = BorderStroke(
+                            width = 1.dp,
+                            color = gmailBorderColor.copy(alpha = 0.4f)
+                        ),
+                        badgeContainerColor = if (darkTheme) GmailBadgeBgDark else GmailBadgeBgLight,
+                        badgeContentColor = if (darkTheme) GmailBadgeTextDark else GmailBadgeTextLight,
+                        testTag = "discover_gmx_app_card",
+                        onClick = { onOpenUrl("https://" + "www.gmx" + ".net", "GMX Mail") }
+                    )
                 val lottoCardBg = if (darkTheme) LottoCloverCardSurfaceDark else LottoCloverCardSurfaceLight
                 val lottoBorderColor = if (darkTheme) LottoCloverBorderDark else LottoCloverBorderLight
                 val lottoShimmerBrush = Brush.linearGradient(
